@@ -257,3 +257,66 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); o
   color: var(--text-muted); padding: 6px 12px; border-radius: 8px;
   font-size: 12px; cursor: pointer; margin-top: 4px;
 }
+.chart-card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 12px;
+  margin-bottom: 12px;
+  animation: fadeIn .35s ease;
+}
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+.chart-legend {
+  display: flex; justify-content: center; gap: 16px;
+  font-size: 11px; color: var(--text-muted);
+  margin-bottom: 8px; flex-wrap: wrap;
+}
+.chart-legend span { display: flex; align-items: center; gap: 5px; font-weight: 500; }
+.chart-legend i {
+  width: 11px; height: 11px; border-radius: 2px; display: inline-block;
+}
+.donut-legend {
+  display: flex; flex-direction: column; gap: 6px;
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+}
+.donut-legend-item {
+  display: flex; align-items: center; gap: 8px; font-size: 12px;
+}
+.donut-legend-item i {
+  width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
+}
+.donut-legend-item span {
+  flex: 1; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.donut-legend-item strong { color: var(--text); font-weight: 600; }
+.badge.badge-success { background: #d1fae5; color: #065f46; }
+.badge.badge-warning { background: #fef3c7; color: #92400e; }
+.badge.badge-danger  { background: #fee2e2; color: #991b1b; }
+.badge.badge-info    { background: #dbeafe; color: #1e40af; }
+.badge.badge-gray    { background: #f1f5f9; color: #475569; }
+
+.alert-box {
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  border-left: 3px solid;
+  margin-bottom: 8px;
+}
+.alert-box.alert-danger  { background: #fee2e2; border-color: #dc2626; color: #991b1b; }
+.alert-box.alert-warning { background: #fef3c7; border-color: #d97706; color: #92400e; }
+
+.abo-progress {
+  margin-top: 6px;
+  height: 4px;
+  background: var(--bg);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.abo-progress-fill {
+  height: 100%;
+  transition: width .3s ease;
+}
