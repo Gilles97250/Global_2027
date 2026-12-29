@@ -5,7 +5,36 @@
 // ============================================================
 
 const YEAR = 2027;
-const APP_VERSION = 'v10.1';
+// Ajouter en haut de app.js
+const APP_VERSION = 'v10';
+const VERSION_URL = 'version.json'; // à créer : {"version": "v10"}
+
+async function checkAppVersion() {
+  try {
+    const resp = await fetch(VERSION_URL + '?t=' + Date.now(), { cache: 'no-cache' });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    if (data.version && data.version !== APP_VERSION) {
+      console.log('[Version] Nouvelle version détectée :', data.version);
+      // Bannière ou rechargement forcé
+      const url = new URL(location.href);
+      url.searchParams.set('_t', Date.now());
+      location.replace(url.toString());
+    }
+  } catch (e) {
+    // Ignore (hors-ligne, etc.)
+  }
+}
+
+// Vérifier au démarrage, au retour au premier plan, et toutes les 5 min
+if (navigator.onLine) {
+  setTimeout(checkAppVersion, 2000);
+}
+setInterval(() => {
+  if (navigator.onLine && document.visibilityState === 'visible') {
+    checkAppVersion();
+  }
+}, 5 * 60 * 1000);
 const APP_BUILD = '2026-12-29';
 const MONTHS = ['Janvier','Février','Mars','Avril','Mai','Juin',
                 'Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
