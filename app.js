@@ -413,6 +413,12 @@ function renderEntryModal() {
           <label>Banque <select name="banque">${opts(r.banques)}</select></label>
           <label>N° chèque <input name="numCheque"></label>
           <label>Note <input name="note"></label>
+
+          <button type="button" onclick="duplicateEntry()" id="btnDupEntry"
+            style="display:none;width:100%;padding:11px;margin-top:14px;border-radius:var(--radius);background:var(--success);color:white;border:0;font-weight:600;cursor:pointer;font-size:14px">
+            📋 Dupliquer cette opération
+          </button>
+
           <div class="actions">
             <button type="button" class="btn-delete" onclick="deleteEntry()" id="btnDel" style="display:none">Supprimer</button>
             <button type="button" onclick="closeEntryModal()">Annuler</button>
@@ -434,6 +440,7 @@ function openEntryModal() {
   f.id.value = '';
   document.getElementById('modalTitle').textContent = 'Nouvelle opération';
   document.getElementById('btnDel').style.display = 'none';
+  document.getElementById('btnDupEntry').style.display = 'none';   // ← nouveau
   const y = state.ui.year;
   const mo = String(state.ui.month + 1).padStart(2, '0');
   f.date.value = `${y}-${mo}-01`;
@@ -464,6 +471,7 @@ function editEntry(id) {
   f.note.value = e.note || '';
   document.getElementById('modalTitle').textContent = "Modifier l'opération";
   document.getElementById('btnDel').style.display = 'block';
+  document.getElementById('btnDupEntry').style.display = 'block';   // ← nouveau
   document.getElementById('entryModal').classList.add('open');
 }
 
@@ -498,6 +506,49 @@ function deleteEntry() {
   save();
   closeEntryModal();
   render();
+}
+
+// ============================================================
+// DUPLICATION INDIVIDUELLE D'UNE OPÉRATION
+// ============================================================
+
+function duplicateEntry() {
+  const f = document.getElementById('entryForm');
+  if (!f) return;
+  const id = f.id.value;
+  if (!id) return;
+  const e = state.journal.find(x => x.id === id);
+  if (!e) { alert('Opération introuvable'); return; }
+
+  const amount = (Number(e.recette) || 0) > 0
+    ? '+ ' + fmtEuro(e.recette)
+    : '− ' + fmtEuro(e.depense);
+
+  if (!confirm(
+    '📋 Dupliquer cette opération ?\n\n' +
+    (e.client || '—') + ' — ' + (e.nature || '') + '\n' +
+    fmtDate(e.date) + '  ' + amount + '\n\n' +
+    'Le duplicata aura :\n' +
+    '  • Même date (modifiable juste après)\n' +
+    '  • Statut « Attente »\n' +
+    '  • N° chèque vidé\n\n' +
+    'Une copie s\'ouvrira en édition pour que tu puisses ajuster la date.'
+  )) return;
+
+  // Copie complète avec nouveaux champs nettoyés
+  const copy = Object.assign({}, e, {
+    id: uid(),
+    statut: 'Attente',
+    numCheque: ''
+  });
+
+  state.journal.push(copy);
+  save();
+  closeEntryModal();
+  render();
+
+  // Ouvre la copie en édition pour ajuster la date / les champs
+  setTimeout(() => editEntry(copy.id), 100);
 }
 
 // ============================================================
