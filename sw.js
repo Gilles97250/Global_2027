@@ -1,4 +1,4 @@
-const CACHE = 'globale-2027-v5';
+const CACHE = 'globale-2027-v6';
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './manifest.json', './icon.svg',
   'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js'
