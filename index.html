@@ -20,9 +20,58 @@
         onerror="this.onerror=null;this.src='https://unpkg.com/xlsx-js-style@1.2.0/dist/xlsx.bundle.js'"></script>
 <script src="app.js"></script>
   <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js').catch(()=>{});
-    }
-  </script>
+  // ============================================================
+  // Service Worker — mise à jour automatique
+  // ============================================================
+  if ('serviceWorker' in navigator) {
+
+    // Enregistre avec updateViaCache:'none' → le sw.js est toujours
+    // re-téléchargé depuis le réseau (pas depuis le cache HTTP)
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+      .then(reg => {
+
+        // Check toutes les 5 min (si en ligne + app visible)
+        setInterval(() => {
+          if (navigator.onLine && document.visibilityState === 'visible') {
+            reg.update().catch(() => {});
+          }
+        }, 5 * 60 * 1000);
+
+        // Check quand l'utilisateur revient sur l'app
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && navigator.onLine) {
+            reg.update().catch(() => {});
+          }
+        });
+
+        // Check au retour de connexion
+        window.addEventListener('online', () => {
+          reg.update().catch(() => {});
+        });
+      })
+      .catch(() => {});
+
+    // ============================================================
+    // Quand le nouveau SW prend le contrôle → reload
+    // (sauf si une modal est ouverte : on attend qu'elle se ferme)
+    // ============================================================
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloading) return;
+      reloading = true;
+
+      const tryReload = () => {
+        // Un formulaire est ouvert ? → attendre
+        const modalOpen = document.querySelector('.modal-overlay.open');
+        if (modalOpen) {
+          setTimeout(tryReload, 1500);
+        } else {
+          window.location.reload();
+        }
+      };
+      tryReload();
+    });
+  }
+</script>
 </body>
 </html>
