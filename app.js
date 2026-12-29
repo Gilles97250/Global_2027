@@ -5,53 +5,24 @@
 // ============================================================
 
 const YEAR = 2027;
+const APP_VERSION = 'v8';
+const APP_BUILD = '2026-12-29';
 const MONTHS = ['Janvier','Février','Mars','Avril','Mai','Juin',
                 'Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
 const MONTH_SHORT = ['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'];
 
 const DEFAULT_REFERENTIEL = {
   clients: [
-    "ADVCONCEPT - BORNIL Suzy","Andrée SABA","Angelique ROCHEREAU","Annie ALBERT","Arlette AMBOISINE",
-    "Association Carbetienne d'Informations Culturelles","Astrid DESMONIERE","AubergeDeLaMontagnePelee",
-    "Bernadette SCHENIN-KING","BONBOIS MarieGuy et Augustin","BORNIL Suzy - STE JEAMO","BRAMBAN George",
-    "Charlette BERNABÉ","Christophe HUYGHUES - DESPOINTES","Claire CHALU","CLAIRE LEGER","Claudine LEMAISTRE",
-    "CREATIV HAIR STUDIO","Denis RIFFAUD DUFOSSE","DENISE/WILEME PAULA","Dr. Pierre MAURICE","DUFOSSE Jacques",
-    "EcolEauBrumes","ETINOF MARCEL","ETS NORCABAT","Evelyne DESNEL","FORCE ELITE","Francine NOUVEAU",
-    "Françoise BABIN","Frederique LABBE","Gabine MARIE-SAINTE","Gabriel SABBA","GEESSTE","Ghislaine GUY",
-    "Ghislaine MONROSE","GRANTOMOBIL","HABITATION CERON","Huguette&Garcin_CHALU","IMPACT DEVELOPPEMENT",
-    "Ingrid RASPAIL","Irené JEAN","Jacqueline FEDRONIC","Jacqueline PIERRE-LÉANDRE","Jacques BONHEUR",
-    "Jean Marc ARNAUD","Jeannette CABAS","JENNY MACAIRE","Jocelyne MENIVIER","Josette BONBOIS","K'Ribbean Fit",
-    "KANUTY Eugenia","Kreativ's Academy","LA LUCIOLE","LA RUCHE","LAURAMAR972","LE MAISTRE CLAUDINE",
-    "LECURIEUX-LAFFERRONNAY RENE","Leone LOGIN","LOUIS-JOSEPH Christian","Lucienne MAURICE","LYANN'AGES",
-    "Lydia JOCK","M.A.C. MOULIN A CANNES","MADIN VOYAGES","MAILLAUD Elisabeth","Maire-Laure FEDRONIC",
-    "Marie HENNEVILLE","Marie Lyne Géraldine NAY","Marie Nicole LEGER","Marie-Marthe GONTRAND",
-    "MARIE-SAINTE Thierry","Marthe MAITREL","MLE Arlette AMBROISINE","Mme & M. HENNEUSE",
-    "MONLOUIS-PRIVAT GISÈLE","Myrianne Sylvestre Montabord","Orthophonie LABBE",
-    "PAROISSE DE FONDS SAINT-DENIS","Patrick CHARPENTIER-TITY","PELICAN BEACH STRAFF & Co","PELTRA NADIEGE",
-    "Petites Sœurs de Jesus","PREVENTIS-AG","Raymond Philemond-Montout","Restaurant Le Bambou","Rita PRIAM",
-    "Romy LOUIS-JOSEPH","Sarah CHARPENTIER-TITY","SARL LA LUCIOLE","SARL MMBV","SGTM LA CHAUDIERE",
-    "Société De Transport Lorrinois - Patrice NÉLIDE","STE EVE DES SECRETARIAT","Sylvain & Maryse RANGON",
-    "Transport RAVENNES","Viviane CATALAN","Viviane MORIN","Yanic MALIDOR"
+    
   ],
   libelles: [
-    "Renouvellement télémaintenance et Assistance informatique","Intervention ponctuelle à distance",
-    "Intervention ponctuelle sur site","Configuration installation postes informatique",
-    "Configuration imprimante réseau","Configuration box internet et verification systeme",
-    "Migration systeme windows 10","Nettoyage systeme informatique",
-    "Telemaintenance et Assistance Informatique","Verification NAS informatique","Telecom mobile","EDF",
-    "Frais Bancaire Trimestriel","COTISATION TRIMESTRIELLE","Impots - Cotisation Foncière des Entreprises",
-    "Entretien dentaire","Pharmacie","Bouteille de gaz","Essence","Frais Colis"
+    
   ],
   banques: [
-    "BANQUE DES ANTILLES FRANCAISES","BNP PARISBAS Antilles-Guyane","BOURSORAMA BANQUE",
-    "BRED BANQUE POPULAIRE","CAISSE D'EPARGNE","CREDIT AGRICOLE MARTINIQUE-GUYANE",
-    "CREDIT AGRICOLE VAL DE France","CREDIT MUTUEL","LA BANQUE POSTALE","LE CREDIT LYONNAIS",
-    "SOCIETE GENERALE","BNP PARISBAS"
+    
   ],
   paiements: [
-    "Virement bancaire","Chèque","Espèces","CB","CB Internet","CB sans contact","CB Apple Pay",
-    "CB BOURSORAMA","Prélèvement automatique","Prélèvement bancaire","PayPal Internet","Virement",
-    "Bourso Sans Contact","APP MOBILE URSSAF"
+    
   ]
 };
 
@@ -1322,7 +1293,11 @@ function renderSettings() {
       <button class="settings-btn" onclick="exportJSON()">📤 Exporter en JSON</button>
       <button class="settings-btn" onclick="document.getElementById('importFile').click()">📥 Importer JSON</button>
       <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(event)">
-
+      <div class="section-title">Application</div>
+      <button class="settings-btn" onclick="forceUpdateCheck()">🔄 Vérifier les mises à jour</button>
+      <p style="font-size:12px;color:var(--text-muted);margin:6px 0 0">
+      Version : <strong>${APP_VERSION}</strong> · ${APP_BUILD}
+      </p>
       <div class="section-title">Zone dangereuse</div>
       <button class="settings-btn danger" onclick="resetAll()">🗑️ Tout effacer</button>
 
@@ -1382,6 +1357,31 @@ function resetAll() {
   state.referentiel = JSON.parse(JSON.stringify(DEFAULT_REFERENTIEL));
   save();
   render();
+}
+
+function forceUpdateCheck() {
+  if (!('serviceWorker' in navigator)) {
+    alert('Service Worker non supporté par ce navigateur.');
+    return;
+  }
+  navigator.serviceWorker.getRegistration().then(reg => {
+    if (!reg) {
+      alert('Aucun Service Worker enregistré.');
+      return;
+    }
+    reg.update().then(() => {
+      // Après update, vérifier si un nouveau SW est en attente
+      const newWorker = reg.waiting || reg.installing;
+      if (newWorker) {
+        alert('🎉 Une nouvelle version est prête.\n\nLa page va se recharger automatiquement.');
+        // Le controllerchange fera le reload
+      } else {
+        alert('✅ Vous êtes à jour.\n\nVersion : ' + APP_VERSION);
+      }
+    }).catch(err => {
+      alert('Erreur : ' + err.message);
+    });
+  });
 }
 
 // ============================================================
