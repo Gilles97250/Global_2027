@@ -7,6 +7,7 @@
 const YEAR = 2027;
 const MONTHS = ['Janvier','Février','Mars','Avril','Mai','Juin',
                 'Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+const MONTH_SHORT = ['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'];
 
 const DEFAULT_REFERENTIEL = {
   clients: [
@@ -749,12 +750,195 @@ function openDuplicateAbosModal() {
 }
 
 // ============================================================
+// GRAPHIQUES SVG
+// ============================================================
+
+function svgAxisLabel(val) {
+  return val >= 1000 ? (val / 1000).toFixed(1) + 'k' : Math.round(val);
+}
+
+function renderChartMonthlyBars(monthly) {
+  const max = Math.max(1, ...monthly.map(m => Math.max(m.recettes, m.depenses)));
+  const W = 460, H = 220, padL = 52, padR = 12, padT = 8, padB = 32;
+  const chartW = W - padL - padR;
+  const chartH = H - padT - padB;
+  const groupW = chartW / 12;
+  const barW = groupW * 0.36;
+
+  const grid = [0, 0.25, 0.5, 0.75, 1].map(p => {
+    const y = padT + chartH - chartH * p;
+    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e2e8f0" stroke-width="1"/>
+            <text x="${padL - 6}" y="${y + 3}" font-size="10" fill="#94a3b8" text-anchor="end">${svgAxisLabel(max * p)}</text>`;
+  }).join('');
+
+  const bars = monthly.map((m, i) => {
+    const x0 = padL + i * groupW;
+    const hR = (m.recettes / max) * chartH;
+    const hD = (m.depenses / max) * chartH;
+    const xR = x0 + groupW * 0.14;
+    const xD = x0 + groupW * 0.5;
+    return `
+      <rect x="${xR}" y="${padT + chartH - hR}" width="${barW}" height="${hR}" fill="#059669" rx="1.5">
+        <title>${MONTHS[i]} — Recettes : ${fmtEuro(m.recettes)}</title>
+      </rect>
+      <rect x="${xD}" y="${padT + chartH - hD}" width="${barW}" height="${hD}" fill="#dc2626" rx="1.5">
+        <title>${MONTHS[i]} — Dépenses : ${fmtEuro(m.depenses)}</title>
+      </rect>
+      <text x="${x0 + groupW / 2}" y="${H - 12}" font-size="10" fill="#64748b" text-anchor="middle">${MONTH_SHORT[i]}</text>
+    `;
+  }).join('');
+
+  return `<div class="chart-card">
+    <div class="chart-legend">
+      <span><i style="background:#059669"></i>Recettes</span>
+      <span><i style="background:#dc2626"></i>Dépenses</span>
+    </div>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
+      ${grid}${bars}
+    </svg>
+  </div>`;
+}
+
+function renderChartMonthlyLine(monthly) {
+  const max = Math.max(1, ...monthly.map(m => Math.max(m.recettes, m.depenses)));
+  const W = 460, H = 180, padL = 52, padR = 12, padT = 12, padB = 28;
+  const chartW = W - padL - padR;
+  const chartH = H - padT - padB;
+  const step = chartW / 11;
+
+  const xAt = i => padL + i * step;
+  const yAt = v => padT + chartH - (v / max) * chartH;
+
+  const pathR = monthly.map((m, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${yAt(m.recettes)}`).join(' ');
+  const pathD = monthly.map((m, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${yAt(m.depenses)}`).join(' ');
+  const areaR = `${pathR} L ${xAt(11)} ${padT + chartH} L ${xAt(0)} ${padT + chartH} Z`;
+
+  const grid = [0, 0.5, 1].map(p => {
+    const y = padT + chartH - chartH * p;
+    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2 2"/>
+            <text x="${padL - 6}" y="${y + 3}" font-size="10" fill="#94a3b8" text-anchor="end">${svgAxisLabel(max * p)}</text>`;
+  }).join('');
+
+  const dots = monthly.map((m, i) => `
+    <circle cx="${xAt(i)}" cy="${yAt(m.recettes)}" r="3" fill="#059669" stroke="white" stroke-width="1.5">
+      <title>${MONTHS[i]} — Recettes : ${fmtEuro(m.recettes)}</title>
+    </circle>
+    <circle cx="${xAt(i)}" cy="${yAt(m.depenses)}" r="3" fill="#dc2626" stroke="white" stroke-width="1.5">
+      <title>${MONTHS[i]} — Dépenses : ${fmtEuro(m.depenses)}</title>
+    </circle>
+  `).join('');
+
+  const labels = monthly.map((m, i) =>
+    `<text x="${xAt(i)}" y="${H - 10}" font-size="10" fill="#64748b" text-anchor="middle">${MONTH_SHORT[i]}</text>`
+  ).join('');
+
+  return `<div class="chart-card">
+    <div class="chart-legend">
+      <span><i style="background:#059669"></i>Recettes</span>
+      <span><i style="background:#dc2626"></i>Dépenses</span>
+    </div>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
+      ${grid}
+      <path d="${areaR}" fill="#059669" fill-opacity="0.08"/>
+      <path d="${pathR}" fill="none" stroke="#059669" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="${pathD}" fill="none" stroke="#dc2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      ${dots}${labels}
+    </svg>
+  </div>`;
+}
+
+function renderChartDonut(payList, payTotal, totalValue) {
+  const colors = ['#1a56db', '#059669', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#c026d3', '#65a30d'];
+  const cx = 100, cy = 100, r = 70, sw = 26;
+  const C = 2 * Math.PI * r;
+
+  let offset = 0;
+  const segments = payList.map(([k, v], i) => {
+    const pct = v / payTotal;
+    const dash = pct * C;
+    const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none"
+      stroke="${colors[i % colors.length]}" stroke-width="${sw}"
+      stroke-dasharray="${dash} ${C - dash}" stroke-dashoffset="${-offset}"
+      transform="rotate(-90 ${cx} ${cy})">
+      <title>${esc(k)} : ${fmtEuro(v)} (${(pct * 100).toFixed(1)}%)</title>
+    </circle>`;
+    offset += dash;
+    return seg;
+  }).join('');
+
+  const centerText = `
+    <text x="${cx}" y="${cy - 6}" text-anchor="middle" font-size="10" fill="#64748b" font-weight="600">TOTAL</text>
+    <text x="${cx}" y="${cy + 12}" text-anchor="middle" font-size="13" fill="#0f172a" font-weight="700">${fmtEuro(totalValue)}</text>
+  `;
+
+  const legend = payList.map(([k, v], i) => {
+    const pct = (v / payTotal * 100).toFixed(0);
+    return `<div class="donut-legend-item">
+      <i style="background:${colors[i % colors.length]}"></i>
+      <span>${esc(k)}</span>
+      <strong>${pct}%</strong>
+    </div>`;
+  }).join('');
+
+  return `<div class="chart-card">
+    <svg viewBox="0 0 200 200" style="width:100%;height:auto;display:block;max-width:220px;margin:0 auto">
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#f1f5f9" stroke-width="${sw}"/>
+      ${segments}${centerText}
+    </svg>
+    <div class="donut-legend">${legend}</div>
+  </div>`;
+}
+
+function renderChartYears(allYears) {
+  if (allYears.length === 0) return '';
+  const max = Math.max(1, ...allYears.map(y => Math.max(y.recettes, y.depenses)));
+  const W = 400, H = 150, padL = 52, padR = 12, padT = 8, padB = 28;
+  const chartW = W - padL - padR;
+  const chartH = H - padT - padB;
+  const n = allYears.length;
+  const groupW = chartW / n;
+  const barW = Math.min(36, groupW * 0.32);
+
+  const grid = [0, 0.5, 1].map(p => {
+    const y = padT + chartH - chartH * p;
+    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e2e8f0" stroke-width="1"/>
+            <text x="${padL - 6}" y="${y + 3}" font-size="10" fill="#94a3b8" text-anchor="end">${svgAxisLabel(max * p)}</text>`;
+  }).join('');
+
+  const bars = allYears.map((y, i) => {
+    const x0 = padL + i * groupW;
+    const hR = (y.recettes / max) * chartH;
+    const hD = (y.depenses / max) * chartH;
+    const xR = x0 + groupW / 2 - barW - 2;
+    const xD = x0 + groupW / 2 + 2;
+    return `
+      <rect x="${xR}" y="${padT + chartH - hR}" width="${barW}" height="${hR}" fill="#059669" rx="2">
+        <title>${y.year} — Recettes : ${fmtEuro(y.recettes)}</title>
+      </rect>
+      <rect x="${xD}" y="${padT + chartH - hD}" width="${barW}" height="${hD}" fill="#dc2626" rx="2">
+        <title>${y.year} — Dépenses : ${fmtEuro(y.depenses)}</title>
+      </rect>
+      <text x="${x0 + groupW / 2}" y="${H - 10}" font-size="11" fill="#0f172a" font-weight="600" text-anchor="middle">${y.year}</text>
+    `;
+  }).join('');
+
+  return `<div class="chart-card">
+    <div class="chart-legend">
+      <span><i style="background:#059669"></i>Recettes</span>
+      <span><i style="background:#dc2626"></i>Dépenses</span>
+    </div>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
+      ${grid}${bars}
+    </svg>
+  </div>`;
+}
+
+// ============================================================
 // STATISTIQUES
 // ============================================================
 function renderStats() {
   const ys = yearStats();
   const monthly = MONTHS.map((_, i) => monthStats(i));
-  const maxM = Math.max(1, ...monthly.map(m => Math.max(m.recettes, m.depenses)));
   const allYears = allYearStats();
 
   const quarters = [0, 1, 2, 3].map(q => {
@@ -788,23 +972,26 @@ function renderStats() {
     </h1></header>
     <div class="scroll-area">
 
-      <div class="section-title">Comparaison par année</div>
-      <div class="year-comparison">
-        <div class="year-row header">
-          <div class="year-cell year">Année</div>
-          <div class="year-cell">Recettes</div>
-          <div class="year-cell">Dépenses</div>
-          <div class="year-cell">Réel banque</div>
-        </div>
-        ${allYears.map(y => `
-          <div class="year-row ${y.year === state.ui.year ? 'current' : ''}" onclick="setYear(${y.year})">
-            <div class="year-cell year">${y.year}</div>
-            <div class="year-cell">${fmtEuro(y.recettes)}</div>
-            <div class="year-cell">${fmtEuro(y.depenses)}</div>
-            <div class="year-cell ${y.reelBanque >= 0 ? 'good' : 'bad'}">${fmtEuro(y.reelBanque)}</div>
+      ${allYears.length > 1 ? `
+        <div class="section-title">Comparaison par année</div>
+        ${renderChartYears(allYears)}
+        <div class="year-comparison">
+          <div class="year-row header">
+            <div class="year-cell year">Année</div>
+            <div class="year-cell">Recettes</div>
+            <div class="year-cell">Dépenses</div>
+            <div class="year-cell">Réel banque</div>
           </div>
-        `).join('')}
-      </div>
+          ${allYears.map(y => `
+            <div class="year-row ${y.year === state.ui.year ? 'current' : ''}" onclick="setYear(${y.year})">
+              <div class="year-cell year">${y.year}</div>
+              <div class="year-cell">${fmtEuro(y.recettes)}</div>
+              <div class="year-cell">${fmtEuro(y.depenses)}</div>
+              <div class="year-cell ${y.reelBanque >= 0 ? 'good' : 'bad'}">${fmtEuro(y.reelBanque)}</div>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
 
       <div class="section-title">Bilan annuel ${state.ui.year} <span style="font-weight:400;color:var(--text-muted)">(${yearEntries().length} opérations)</span></div>
       <div class="kpi-grid">
@@ -817,15 +1004,10 @@ function renderStats() {
       </div>
 
       <div class="section-title">CA mensuel ${state.ui.year}</div>
-      <div class="bar-chart">
-        ${monthly.map((m, i) => {
-          const h = Math.max(2, (m.recettes / maxM) * 100);
-          return `<div class="bar-col" title="${MONTHS[i]}: ${fmtEuro(m.recettes)}">
-            <div class="bar" style="height:${h}%;background:var(--success)"></div>
-            <div class="label">${MONTHS[i].slice(0, 1)}</div>
-          </div>`;
-        }).join('')}
-      </div>
+      ${renderChartMonthlyBars(monthly)}
+
+      <div class="section-title">Évolution mensuelle ${state.ui.year}</div>
+      ${renderChartMonthlyLine(monthly)}
 
       <div class="section-title">CA trimestriel ${state.ui.year}</div>
       <div class="kpi-grid">
@@ -841,14 +1023,9 @@ function renderStats() {
       </div>
 
       <div class="section-title">Modes de paiement (recettes ${state.ui.year})</div>
-      ${payList.length ? payList.map(([k, v]) => {
-        const pct = (v / payTotal * 100).toFixed(0);
-        return `<div class="payment-bar">
-          <div class="name">${esc(k)}</div>
-          <div class="track"><div class="fill" style="width:${pct}%"></div></div>
-          <div class="pct">${pct}%</div>
-        </div>`;
-      }).join('') : '<p class="empty">Pas encore de recettes</p>'}
+      ${payList.length
+        ? renderChartDonut(payList, payTotal, ys.recettes)
+        : '<p class="empty">Pas encore de recettes</p>'}
 
       <div class="section-title">Top 10 clients ${state.ui.year}</div>
       ${topCli.length ? topCli.map(([c, v], i) => `
