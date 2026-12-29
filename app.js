@@ -5,7 +5,7 @@
 // ============================================================
 
 const YEAR = 2027;
-const APP_VERSION = 'v8';
+const APP_VERSION = 'v9';
 const APP_BUILD = '2026-12-29';
 const MONTHS = ['Janvier','Février','Mars','Avril','Mai','Juin',
                 'Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
