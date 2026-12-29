@@ -1,11 +1,11 @@
 // ============================================================
-// GLOBALE 2027 — Service Worker v9
+// GLOBALE 2027 — Service Worker v10
 // Network-first pour le shell (toujours à jour en ligne)
 // Cache-first pour les libs lourdes (xlsx, icônes)
 // skipWaiting + clients.claim → activation immédiate
 // ============================================================
 
-const CACHE       = 'globale-2027-shell-v9';
+const CACHE       = 'globale-2027-shell-v1O';
 const CACHE_LAZY  = 'globale-2027-lazy-v1';
 
 // Shell = fichiers qui changent à chaque déploiement → network-first
