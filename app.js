@@ -5,7 +5,7 @@
 // ============================================================
 
 const YEAR = 2027;
-const APP_VERSION = 'v9';
+const APP_VERSION = 'v10';
 const APP_BUILD = '2026-12-29';
 const MONTHS = ['Janvier','Février','Mars','Avril','Mai','Juin',
                 'Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
@@ -1359,29 +1359,66 @@ function resetAll() {
   render();
 }
 
-function forceUpdateCheck() {
+async function forceUpdateCheck() {
+  const diag = [
+    'Protocole : ' + location.protocol,
+    'SW supporté : ' + ('serviceWorker' in navigator),
+    'En ligne : ' + navigator.onLine
+  ];
+
   if (!('serviceWorker' in navigator)) {
-    alert('Service Worker non supporté par ce navigateur.');
+    alert('❌ Service Worker non supporté par ce navigateur.\n\n' + diag.join('\n'));
     return;
   }
-  navigator.serviceWorker.getRegistration().then(reg => {
+
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+    alert('❌ Service Worker nécessite HTTPS.\n\n' + diag.join('\n'));
+    return;
+  }
+
+  try {
+    let reg = await navigator.serviceWorker.getRegistration();
+
     if (!reg) {
-      alert('Aucun Service Worker enregistré.');
+      const ok = confirm(
+        '⚠️ Aucun Service Worker enregistré.\n\n' +
+        'Cela signifie que l\'app n\'a pas le mode hors-ligne ni la mise à jour auto.\n\n' +
+        'Tenter de l\'enregistrer maintenant ?\n\n' +
+        diag.join('\n')
+      );
+      if (!ok) return;
+
+      try {
+        reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+        alert(
+          '✅ Service Worker enregistré !\n\n' +
+          'Scope : ' + reg.scope + '\n\n' +
+          'L\'app va se recharger pour l\'activer.'
+        );
+        setTimeout(() => location.reload(), 1500);
+      } catch (err) {
+        alert(
+          '❌ Échec d\'enregistrement :\n\n' +
+          (err && err.message ? err.message : String(err)) +
+          '\n\n' + diag.join('\n') +
+          '\n\nVérifie que sw.js est bien accessible à l\'URL :\n' +
+          new URL('sw.js', location.href).href
+        );
+      }
       return;
     }
-    reg.update().then(() => {
-      // Après update, vérifier si un nouveau SW est en attente
-      const newWorker = reg.waiting || reg.installing;
-      if (newWorker) {
-        alert('🎉 Une nouvelle version est prête.\n\nLa page va se recharger automatiquement.');
-        // Le controllerchange fera le reload
-      } else {
-        alert('✅ Vous êtes à jour.\n\nVersion : ' + APP_VERSION);
-      }
-    }).catch(err => {
-      alert('Erreur : ' + err.message);
-    });
-  });
+
+    // SW existant → tenter une mise à jour
+    await reg.update();
+    const newWorker = reg.waiting || reg.installing;
+    if (newWorker) {
+      alert('🎉 Une nouvelle version est prête.\n\nLa page va se recharger automatiquement.');
+    } else {
+      alert('✅ Vous êtes à jour.\n\nVersion : ' + APP_VERSION);
+    }
+  } catch (err) {
+    alert('Erreur : ' + (err && err.message ? err.message : String(err)) + '\n\n' + diag.join('\n'));
+  }
 }
 
 // ============================================================
