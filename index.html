@@ -21,49 +21,59 @@
 <script src="app.js"></script>
   <script>
   // ============================================================
-  // Service Worker — mise à jour automatique
+  // Service Worker — enregistrement robuste + auto-update
   // ============================================================
-  if ('serviceWorker' in navigator) {
+  (function() {
+    if (!('serviceWorker' in navigator)) {
+      console.warn('[SW] non supporté');
+      return;
+    }
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+      console.warn('[SW] nécessite HTTPS, ignoré');
+      return;
+    }
 
-    // Enregistre avec updateViaCache:'none' → le sw.js est toujours
-    // re-téléchargé depuis le réseau (pas depuis le cache HTTP)
-    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
-      .then(reg => {
+    // Enregistre (ou récupère l'enregistrement existant)
+    const doRegister = () => {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+        .then(reg => {
+          console.log('[SW] enregistré, scope:', reg.scope);
 
-        // Check toutes les 5 min (si en ligne + app visible)
-        setInterval(() => {
-          if (navigator.onLine && document.visibilityState === 'visible') {
-            reg.update().catch(() => {});
-          }
-        }, 5 * 60 * 1000);
-
-        // Check quand l'utilisateur revient sur l'app
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible' && navigator.onLine) {
-            reg.update().catch(() => {});
-          }
+          // Checks périodiques
+          setInterval(() => {
+            if (navigator.onLine && document.visibilityState === 'visible') {
+              reg.update().catch(() => {});
+            }
+          }, 5 * 60 * 1000);
+        })
+        .catch(err => {
+          console.error('[SW] échec enregistrement:', err);
+          // Stocke l'erreur pour la montrer dans les Réglages
+          window.__swRegistrationError = (err && err.message) ? err.message : String(err);
         });
+    };
 
-        // Check au retour de connexion
-        window.addEventListener('online', () => {
-          reg.update().catch(() => {});
-        });
-      })
-      .catch(() => {});
+    // Si déjà chargé, enregistre tout de suite. Sinon attend 'load'.
+    if (document.readyState === 'complete') doRegister();
+    else window.addEventListener('load', doRegister);
 
-    // ============================================================
-    // Quand le nouveau SW prend le contrôle → reload
-    // (sauf si une modal est ouverte : on attend qu'elle se ferme)
-    // ============================================================
+    // Check au retour sur l'app / retour en ligne
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        navigator.serviceWorker.getRegistration().then(reg => reg && reg.update().catch(() => {}));
+      }
+    });
+    window.addEventListener('online', () => {
+      navigator.serviceWorker.getRegistration().then(reg => reg && reg.update().catch(() => {}));
+    });
+
+    // Rechargement auto quand nouveau SW prend le contrôle
     let reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloading) return;
       reloading = true;
-
       const tryReload = () => {
-        // Un formulaire est ouvert ? → attendre
-        const modalOpen = document.querySelector('.modal-overlay.open');
-        if (modalOpen) {
+        if (document.querySelector('.modal-overlay.open')) {
           setTimeout(tryReload, 1500);
         } else {
           window.location.reload();
@@ -71,7 +81,7 @@
       };
       tryReload();
     });
-  }
+  })();
 </script>
 </body>
 </html>
