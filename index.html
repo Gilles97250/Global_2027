@@ -24,63 +24,87 @@
   // Service Worker — enregistrement robuste + auto-update
   // ============================================================
   (function() {
-    if (!('serviceWorker' in navigator)) {
-      console.warn('[SW] non supporté');
-      return;
-    }
-    if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
-      console.warn('[SW] nécessite HTTPS, ignoré');
-      return;
-    }
+    if (!('serviceWorker' in navigator)) return;
 
-    // Enregistre (ou récupère l'enregistrement existant)
+    // Détecte le mode standalone iOS (écran d'accueil)
+    const isStandalone = navigator.standalone === true ||
+      window.matchMedia('(display-mode: standalone)').matches;
+
+    // Version à incrémenter manuellement à chaque déploiement
+    const SW_VERSION = '10';
+
     const doRegister = () => {
-      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+      // Le paramètre ?v= force iOS à re-télécharger le sw.js
+      const swUrl = 'sw.js?v=' + SW_VERSION;
+      navigator.serviceWorker.register(swUrl, { updateViaCache: 'none' })
         .then(reg => {
           console.log('[SW] enregistré, scope:', reg.scope);
 
-          // Checks périodiques
+          // Check toutes les 5 min quand l'app est au premier plan
           setInterval(() => {
             if (navigator.onLine && document.visibilityState === 'visible') {
               reg.update().catch(() => {});
             }
           }, 5 * 60 * 1000);
         })
-        .catch(err => {
-          console.error('[SW] échec enregistrement:', err);
-          // Stocke l'erreur pour la montrer dans les Réglages
-          window.__swRegistrationError = (err && err.message) ? err.message : String(err);
-        });
+        .catch(err => console.error('[SW] échec:', err));
     };
 
-    // Si déjà chargé, enregistre tout de suite. Sinon attend 'load'.
     if (document.readyState === 'complete') doRegister();
     else window.addEventListener('load', doRegister);
 
-    // Check au retour sur l'app / retour en ligne
+    // ⭐ CRUCIAL : iOS standalone gèle la page en arrière-plan.
+    // Au retour au premier plan, on force une vérification.
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
-        navigator.serviceWorker.getRegistration().then(reg => reg && reg.update().catch(() => {}));
+        navigator.serviceWorker.getRegistration().then(reg => {
+          if (reg) reg.update().catch(() => {});
+        });
       }
     });
-    window.addEventListener('online', () => {
-      navigator.serviceWorker.getRegistration().then(reg => reg && reg.update().catch(() => {}));
-    });
 
-    // Rechargement auto quand nouveau SW prend le contrôle
+    // Rechargement auto quand le nouveau SW prend le contrôle
     let reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloading) return;
       reloading = true;
+
       const tryReload = () => {
+        // Si une modal est ouverte, attendre qu'elle se ferme
         if (document.querySelector('.modal-overlay.open')) {
           setTimeout(tryReload, 1500);
         } else {
-          window.location.reload();
+          // Utiliser un cache-buster pour forcer le rechargement sur iOS
+          const url = new URL(location.href);
+          url.searchParams.set('_t', Date.now());
+          location.replace(url.toString());
         }
       };
       tryReload();
     });
+
+    // Fallback : si controllerchange ne fire pas (bug WebKit connu)
+    // on force le reload 2 secondes après la détection d'un nouveau SW
+    if (isStandalone) {
+      navigator.serviceWorker.ready.then(reg => {
+        reg.addEventListener('updatefound', () => {
+          const newWorker = reg.installing;
+          if (!newWorker) return;
+          newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'activated') {
+              setTimeout(() => {
+                if (!reloading) {
+                  reloading = true;
+                  const url = new URL(location.href);
+                  url.searchParams.set('_t', Date.now());
+                  location.replace(url.toString());
+                }
+              }, 2000);
+            }
+          });
+        });
+      });
+    }
   })();
 </script>
 </body>
