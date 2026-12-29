@@ -1599,12 +1599,17 @@ function buildReferentielRows() {
   const r = state.referentiel;
   const maxLen = Math.max(r.clients.length, r.libelles.length, r.banques.length, r.paiements.length);
   const rows = [['RÉFÉRENTIEL — LISTES DE VALIDATION'], []];
-  rows.push(['A. CLIENTS', '', 'B. LIBELLÉS', '', 'C. BANQUES', '', 'D. MODES DE PAIEMENT']);
+  rows.push(['A. CLIENTS', '', '', '', 'B. LIBELLÉS', '', 'C. BANQUES', '', 'D. MODES DE PAIEMENT']);
+  rows.push(['N°', 'Client', 'Banque', 'Paiement habituel', '', 'Libellé', '', 'Banque', '', 'Mode']);
   for (let i = 0; i < maxLen; i++) {
     rows.push([
-      r.clients[i] || '', '',
-      r.libelles[i] || '', '',
-      r.banques[i] || '', '',
+      i + 1,
+      r.clients[i] || '',
+      '', '', '',
+      r.libelles[i] || '',
+      '',
+      r.banques[i] || '',
+      '',
       r.paiements[i] || ''
     ]);
   }
@@ -1706,9 +1711,10 @@ function importExcel(ev) {
   reader.onload = e => {
     try {
       const wb = XLSX.read(e.target.result, { type: 'array', cellDates: true });
+      const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
       // ============ 1. JOURNAL ============
-      const journalSheetName = wb.SheetNames.find(n => n.toLowerCase().includes('journal')) || wb.SheetNames[0];
+      const journalSheetName = wb.SheetNames.find(n => norm(n).includes('journal')) || wb.SheetNames[0];
       const journalSheet = wb.Sheets[journalSheetName];
       const jRaw = XLSX.utils.sheet_to_json(journalSheet, { header: 1, defval: '' });
 
@@ -1739,7 +1745,7 @@ function importExcel(ev) {
       }
 
       // ============ 2. ABONNEMENTS ============
-      const aboSheetName = wb.SheetNames.find(n => n.toLowerCase().includes('abonnement'));
+      const aboSheetName = wb.SheetNames.find(n => norm(n).includes('abonnement'));
       const importedAbos = [];
       if (aboSheetName) {
         const aboSheet = wb.Sheets[aboSheetName];
@@ -1779,16 +1785,95 @@ function importExcel(ev) {
         }
       }
 
-      // ============ 3. Rien trouvé ============
-      if (importedJournal.length === 0 && importedAbos.length === 0) {
-        alert('Aucune donnée reconnue dans le fichier.\n\nVérifie qu\'il contient les feuilles "Journal" et/ou "Abonnements".');
+      // ============ 3. RÉFÉRENTIEL ============
+      const importedRef = {
+        clients: new Set(),
+        libelles: new Set(),
+        banques: new Set(),
+        paiements: new Set()
+      };
+      const refSheetName = wb.SheetNames.find(n => norm(n).includes('referentiel'));
+
+      if (refSheetName) {
+        const refSheet = wb.Sheets[refSheetName];
+        const rRaw = XLSX.utils.sheet_to_json(refSheet, { header: 1, defval: '' });
+
+        // Trouver la ligne avec les marqueurs de section
+        const secIdx = rRaw.findIndex(r => {
+          const s = r.map(c => (c || '').toString().toUpperCase()).join('|');
+          return s.indexOf('CLIENTS') >= 0 && (s.indexOf('LIBELL') >= 0 || s.indexOf('LIBELLÉS') >= 0);
+        });
+
+        if (secIdx >= 0) {
+          const secRow = rRaw[secIdx];
+          const headerRow = rRaw[secIdx + 1] || [];
+
+          // Positions des sections sur la ligne de titre
+          const pos = {};
+          secRow.forEach((cell, idx) => {
+            const s = norm((cell || '').toString());
+            if (s.indexOf('clients') >= 0 && pos.clients === undefined) pos.clients = idx;
+            if (s.indexOf('libell') >= 0 && pos.libelles === undefined) pos.libelles = idx;
+            if (s.indexOf('banque') >= 0 && pos.banques === undefined) pos.banques = idx;
+            if ((s.indexOf('mode') >= 0 || s.indexOf('paiement') >= 0) && pos.paiements === undefined) pos.paiements = idx;
+          });
+
+          // Détecte si la ligne suivante contient les en-têtes (Client, Libellé, etc.)
+          const hasHeaders = headerRow.some(c => norm((c || '').toString()).indexOf('client') >= 0);
+
+          const findCol = (startIdx, endIdx, keyword) => {
+            if (startIdx === undefined) return -1;
+            const end = endIdx === undefined ? 999 : endIdx;
+            if (hasHeaders) {
+              for (let c = startIdx; c < end && c < headerRow.length; c++) {
+                const h = norm((headerRow[c] || '').toString());
+                if (h.indexOf(keyword) >= 0) return c;
+              }
+            }
+            return startIdx + 1;
+          };
+
+          const clientsCol = findCol(pos.clients, pos.libelles, 'client');
+          const libellesCol = findCol(pos.libelles, pos.banques, 'libell');
+          const banquesCol = findCol(pos.banques, pos.paiements, 'banque');
+          const paiementsCol = findCol(pos.paiements, undefined, 'mode');
+
+          const dataStartIdx = hasHeaders ? secIdx + 2 : secIdx + 1;
+
+          for (let i = dataStartIdx; i < rRaw.length; i++) {
+            const r = rRaw[i];
+            if (clientsCol >= 0) {
+              const c = (r[clientsCol] || '').toString().trim();
+              if (c) importedRef.clients.add(c);
+            }
+            if (libellesCol >= 0) {
+              const l = (r[libellesCol] || '').toString().trim();
+              if (l) importedRef.libelles.add(l);
+            }
+            if (banquesCol >= 0) {
+              const b = (r[banquesCol] || '').toString().trim();
+              if (b) importedRef.banques.add(b);
+            }
+            if (paiementsCol >= 0) {
+              const p = (r[paiementsCol] || '').toString().trim();
+              if (p) importedRef.paiements.add(p);
+            }
+          }
+        }
+      }
+
+      const refTotal = importedRef.clients.size + importedRef.libelles.size +
+                       importedRef.banques.size + importedRef.paiements.size;
+
+      // ============ 4. Rien trouvé ============
+      if (importedJournal.length === 0 && importedAbos.length === 0 && refTotal === 0) {
+        alert('Aucune donnée reconnue dans le fichier.\n\nVérifie qu\'il contient les feuilles "Journal", "Abonnements" et/ou "Référentiel".');
         ev.target.value = '';
         return;
       }
 
-      // ============ 4. Décisions Ajouter / Remplacer (avant application) ============
-      let journalDecision = null;
-      let abosDecision = null;
+      // ============ 5. Décisions Ajouter / Remplacer ============
+      let journalDecision = null, abosDecision = null, refDecision = null;
 
       if (importedJournal.length > 0) {
         if (state.journal.length > 0) {
@@ -1801,10 +1886,8 @@ function importExcel(ev) {
           );
           if (add) journalDecision = 'add';
           else {
-            if (confirm('⚠️ Remplacer TOUTES les opérations du journal ?'))
-              journalDecision = 'replace';
-            else
-              journalDecision = 'skip';
+            if (confirm('⚠️ Remplacer TOUTES les opérations du journal ?')) journalDecision = 'replace';
+            else journalDecision = 'skip';
           }
         } else {
           journalDecision = 'add';
@@ -1822,19 +1905,43 @@ function importExcel(ev) {
           );
           if (add) abosDecision = 'add';
           else {
-            if (confirm('⚠️ Remplacer TOUS les abonnements ?'))
-              abosDecision = 'replace';
-            else
-              abosDecision = 'skip';
+            if (confirm('⚠️ Remplacer TOUS les abonnements ?')) abosDecision = 'replace';
+            else abosDecision = 'skip';
           }
         } else {
           abosDecision = 'add';
         }
       }
 
-      // ============ 5. Application ============
-      let journalImported = 0;
-      let abosImported = 0;
+      if (refTotal > 0) {
+        const refSummary =
+          '  • ' + importedRef.clients.size + ' clients\n' +
+          '  • ' + importedRef.libelles.size + ' libellés\n' +
+          '  • ' + importedRef.banques.size + ' banques\n' +
+          '  • ' + importedRef.paiements.size + ' modes de paiement';
+
+        if (state.referentiel.clients.length > 0) {
+          const add = confirm(
+            '📋 RÉFÉRENTIEL\n\n' +
+            'Fichier :\n' + refSummary + '\n\n' +
+            'OK = AJOUTER (union avec l\'existant)\n' +
+            'Annuler = REMPLACER le référentiel'
+          );
+          if (add) refDecision = 'add';
+          else {
+            if (confirm('⚠️ Remplacer TOUT le référentiel (clients, libellés, banques, paiements) ?')) {
+              refDecision = 'replace';
+            } else {
+              refDecision = 'skip';
+            }
+          }
+        } else {
+          refDecision = 'add';
+        }
+      }
+
+      // ============ 6. Application ============
+      let journalImported = 0, abosImported = 0, refAdded = 0;
 
       if (journalDecision === 'add') {
         state.journal = state.journal.concat(importedJournal);
@@ -1852,7 +1959,25 @@ function importExcel(ev) {
         abosImported = importedAbos.length;
       }
 
-      // ============ 6. Auto-bascule sur l'année importée ============
+      if (refDecision === 'add') {
+        ['clients', 'libelles', 'banques', 'paiements'].forEach(key => {
+          const existing = new Set(state.referentiel[key]);
+          Array.from(importedRef[key]).forEach(v => {
+            if (!existing.has(v)) {
+              state.referentiel[key].push(v);
+              refAdded++;
+            }
+          });
+        });
+      } else if (refDecision === 'replace') {
+        state.referentiel.clients = Array.from(importedRef.clients);
+        state.referentiel.libelles = Array.from(importedRef.libelles);
+        state.referentiel.banques = Array.from(importedRef.banques);
+        state.referentiel.paiements = Array.from(importedRef.paiements);
+        refAdded = refTotal;
+      }
+
+      // ============ 7. Auto-bascule sur l'année importée ============
       const yearsFound = new Set();
       importedJournal.forEach(x => { if (x.date) yearsFound.add(yearOf(x.date)); });
       importedAbos.forEach(a => {
@@ -1865,12 +1990,15 @@ function importExcel(ev) {
 
       save();
       render();
-      alert(
-        '✅ Import terminé\n\n' +
-        '• ' + journalImported + ' opérations importées\n' +
-        '• ' + abosImported + ' abonnements importés\n\n' +
-        'Vue : ' + state.ui.year
-      );
+
+      // Résumé final (n'affiche que les lignes non nulles)
+      let summary = '✅ Import terminé\n\n';
+      if (journalImported > 0) summary += '• ' + journalImported + ' opérations\n';
+      if (abosImported > 0)    summary += '• ' + abosImported + ' abonnements\n';
+      if (refAdded > 0)        summary += '• ' + refAdded + ' entrées de référentiel\n';
+      summary += '\nVue : ' + state.ui.year;
+      alert(summary);
+
     } catch (err) {
       console.error('[importExcel] erreur :', err);
       alert('Erreur lors de la lecture :\n\n' + err.message);
