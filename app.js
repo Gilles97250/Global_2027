@@ -540,8 +540,14 @@ function bulkMarkOK() {
 // ABONNEMENTS
 // ============================================================
 function renderAbos() {
-  const list = yearAbos().slice().sort((a, b) => (a.datePaiement || '').localeCompare(b.datePaiement || ''));
-  const total = list.reduce((s, a) => s + (Number(a.prixUnitaire) || 0) * (Number(a.nbPostes) || 1), 0);
+  const list = yearAbos().slice().sort((a, b) =>
+    (a.datePaiement || '').localeCompare(b.datePaiement || '')
+  );
+  const total = list.reduce((s, a) =>
+    s + (Number(a.prixUnitaire) || 0) * (Number(a.nbPostes) || 1), 0
+  );
+  const summary = aboSummary(list);
+
   return `
     <header class="app-header">
       <h1>Abonnements
@@ -555,9 +561,22 @@ function renderAbos() {
       <div class="kpi-grid">
         <div class="kpi big"><span>Total abonnements ${state.ui.year}</span><strong>${fmtEuro(total)}</strong></div>
       </div>
+
+      ${summary.expired > 0 ? `
+        <div class="alert-box alert-danger" style="margin-top:10px">
+          🚨 <strong>${summary.expired}</strong> abonnement${summary.expired > 1 ? 's' : ''} expiré${summary.expired > 1 ? 's' : ''} — à renouveler
+        </div>
+      ` : ''}
+      ${summary.soon > 0 ? `
+        <div class="alert-box alert-warning">
+          ⏰ <strong>${summary.soon}</strong> abonnement${summary.soon > 1 ? 's' : ''} expire${summary.soon > 1 ? 'nt' : ''} dans moins de 30 jours
+        </div>
+      ` : ''}
+
       <button class="settings-btn" onclick="openDuplicateAbosModal()" style="margin-top:10px">
-        🔁 Dupliquer ces abonnements vers ${state.ui.year + 1}
+        🔁 Dupliquer TOUS vers ${state.ui.year + 1}
       </button>
+
       <div class="list" style="margin-top:12px">
         ${list.length ? list.map(renderAboCard).join('') : '<p class="empty">Aucun abonnement pour cette année.</p>'}
       </div>
@@ -568,14 +587,42 @@ function renderAbos() {
 
 function renderAboCard(a) {
   const total = (Number(a.prixUnitaire) || 0) * (Number(a.nbPostes) || 1);
+  const expiry = aboExpiryStatus(a);
+  const expDate = aboExpirationDate(a);
+
+  // Barre de progression : % du temps écoulé depuis dateSouscription
+  let progress = 0;
+  let progressColor = 'var(--success)';
+  if (a.dateSouscription && expDate) {
+    const start = new Date(a.dateSouscription);
+    const now = new Date();
+    const totalMs = expDate - start;
+    const elapsed = now - start;
+    progress = Math.max(0, Math.min(100, (elapsed / totalMs) * 100));
+    if (expiry.key === 'expired') progressColor = 'var(--danger)';
+    else if (progress > 90) progressColor = 'var(--danger)';
+    else if (progress > 75) progressColor = 'var(--warning)';
+  }
+
   return `
     <div class="card" onclick="editAbo('${a.id}')">
       <div class="card-top">
-        <span class="card-date">${fmtDate(a.datePaiement)}</span>
+        <span class="card-date">${fmtDate(a.datePaiement) || fmtDate(a.dateSouscription)}</span>
         <span class="card-amount in">+ ${fmtEuro(total)}</span>
       </div>
       <div class="card-client">${esc(a.client || '—')}</div>
       <div class="card-nature">${esc(a.prixUnitaire || 0)} € × ${a.nbPostes || 1} poste(s) — ${esc(a.libelle || '')}</div>
+
+      ${a.dateSouscription ? `
+        <div style="margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <span class="badge ${expiry.cls}">${expiry.label}</span>
+          ${expDate ? `<span style="font-size:11px;color:var(--text-muted)">Valide jusqu'au ${expDate.toLocaleDateString('fr-FR')}</span>` : ''}
+        </div>
+        <div class="abo-progress">
+          <div class="abo-progress-fill" style="width:${progress}%;background:${progressColor}"></div>
+        </div>
+      ` : ''}
+
       ${a.statut && a.statut !== 'OK' ? `<span class="badge">${esc(a.statut)}</span>` : ''}
     </div>
   `;
@@ -614,6 +661,12 @@ function renderAboModal() {
               <option>OK</option><option>Attente</option>
             </select>
           </label>
+
+          <button type="button" onclick="duplicateAboIndividual()" id="btnDupAbo"
+            style="display:none;width:100%;padding:11px;margin-top:14px;border-radius:var(--radius);background:var(--success);color:white;border:0;font-weight:600;cursor:pointer;font-size:14px">
+            🔁 Dupliquer vers l'année suivante
+          </button>
+
           <div class="actions">
             <button type="button" class="btn-delete" onclick="deleteAbo()" id="btnDelAbo" style="display:none">Supprimer</button>
             <button type="button" onclick="closeAboModal()">Annuler</button>
@@ -634,6 +687,7 @@ function openAboModal() {
   f.id.value = '';
   document.getElementById('aboTitle').textContent = 'Nouvel abonnement';
   document.getElementById('btnDelAbo').style.display = 'none';
+  document.getElementById('btnDupAbo').style.display = 'none';   // ← nouveau
   document.getElementById('aboModal').classList.add('open');
 }
 
@@ -654,6 +708,7 @@ function editAbo(id) {
   });
   document.getElementById('aboTitle').textContent = 'Modifier';
   document.getElementById('btnDelAbo').style.display = 'block';
+  document.getElementById('btnDupAbo').style.display = 'block';   // ← nouveau
   document.getElementById('aboModal').classList.add('open');
 }
 
@@ -747,6 +802,116 @@ function openDuplicateAbosModal() {
   state.ui.year = targetYear;
   render();
   alert('✅ ' + count + ' abonnements dupliqués vers ' + targetYear + '.');
+}
+
+// ============================================================
+// ABONNEMENTS — EXPIRATION / RENOUVELLEMENT
+// ============================================================
+
+// Date d'expiration = dateSouscription + 1 an
+function aboExpirationDate(a) {
+  if (!a.dateSouscription) return null;
+  const d = new Date(a.dateSouscription);
+  d.setFullYear(d.getFullYear() + 1);
+  return d;
+}
+
+// Jours restants avant expiration (négatif si expiré)
+function aboDaysRemaining(a) {
+  const exp = aboExpirationDate(a);
+  if (!exp) return null;
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  return Math.ceil((exp - now) / (1000 * 60 * 60 * 24));
+}
+
+// Statut d'expiration (badge + couleur)
+function aboExpiryStatus(a) {
+  const days = aboDaysRemaining(a);
+  if (days === null) return { key: 'undated', label: 'Non daté', cls: 'badge-gray', days: null };
+  if (days < 0)     return { key: 'expired',  label: 'Expiré depuis ' + Math.abs(days) + ' j', cls: 'badge-danger', days };
+  if (days <= 30)   return { key: 'soon',     label: 'Expire dans ' + days + ' j', cls: 'badge-warning', days };
+  if (days <= 60)   return { key: 'upcoming', label: 'Expire dans ' + days + ' j', cls: 'badge-info', days };
+  return { key: 'active', label: 'Valide ' + days + ' j', cls: 'badge-success', days };
+}
+
+// Compteurs pour le bandeau d'alerte
+function aboSummary(list) {
+  let expired = 0, soon = 0, upcoming = 0, active = 0, undated = 0;
+  list.forEach(a => {
+    const s = aboExpiryStatus(a);
+    if (s.key === 'expired') expired++;
+    else if (s.key === 'soon') soon++;
+    else if (s.key === 'upcoming') upcoming++;
+    else if (s.key === 'active') active++;
+    else undated++;
+  });
+  return { expired, soon, upcoming, active, undated };
+}
+
+// Duplication INDIVIDUELLE d'un abonnement vers l'année suivante
+function duplicateAboIndividual() {
+  const f = document.getElementById('aboForm');
+  if (!f) return;
+  const id = f.id.value;
+  if (!id) return;
+  const a = state.abonnements.find(x => x.id === id);
+  if (!a) { alert('Abonnement introuvable'); return; }
+
+  const srcDate = a.dateSouscription || a.datePaiement;
+  if (!srcDate) {
+    alert('Impossible de dupliquer : pas de date de souscription ni de paiement.');
+    return;
+  }
+  const srcYear = yearOf(srcDate);
+  const targetYear = srcYear + 1;
+
+  const already = state.abonnements.find(x => {
+    const d = x.dateSouscription || x.datePaiement;
+    return x.client === a.client && d && yearOf(d) === targetYear;
+  });
+  if (already && !confirm(
+    '⚠️ Un abonnement pour « ' + a.client + ' » existe déjà en ' + targetYear + '.\n\n' +
+    'Dupliquer quand même ?'
+  )) return;
+
+  const shiftDate = (d) => {
+    if (!d) return '';
+    const date = new Date(d);
+    date.setFullYear(date.getFullYear() + 1);
+    return date.toISOString().slice(0, 10);
+  };
+
+  if (!confirm(
+    '🔁 Dupliquer cet abonnement vers ' + targetYear + ' ?\n\n' +
+    a.client + '\n' + (a.libelle || '') + '\n\n' +
+    'La copie aura :\n' +
+    '  • Dates +1 an\n' +
+    '  • Statut « Attente »\n' +
+    '  • Paiement et n° chèque vidés'
+  )) return;
+
+  state.abonnements.push({
+    id: uid(),
+    client: a.client,
+    libelle: a.libelle,
+    prixUnitaire: a.prixUnitaire,
+    nbPostes: a.nbPostes,
+    dateSouscription: shiftDate(a.dateSouscription),
+    datePaiement: '',
+    paiement: '',
+    numCheque: '',
+    banque: a.banque,
+    statut: 'Attente'
+  });
+
+  save();
+  closeAboModal();
+
+  if (confirm('✅ Abonnement dupliqué vers ' + targetYear + '.\n\nBasculer sur ' + targetYear + ' pour le voir ?')) {
+    state.ui.year = targetYear;
+  }
+  render();
 }
 
 // ============================================================
