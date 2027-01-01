@@ -6,7 +6,8 @@
 
 const YEAR = 2027;
 // Ajouter en haut de app.js
-const APP_VERSION = 'v10';
+const APP_VERSION = 'v11';
+const APP_BUILD = '2026-12-29';
 const VERSION_URL = 'version.json'; // à créer : {"version": "v10"}
 
 async function checkAppVersion() {
@@ -1323,10 +1324,13 @@ function renderSettings() {
       <button class="settings-btn" onclick="document.getElementById('importFile').click()">📥 Importer JSON</button>
       <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(event)">
       <div class="section-title">Application</div>
-      <button class="settings-btn" onclick="forceUpdateCheck()">🔄 Vérifier les mises à jour</button>
-      <p style="font-size:12px;color:var(--text-muted);margin:6px 0 0">
-      Version : <strong>${APP_VERSION}</strong> · ${APP_BUILD}
-      </p>
+<button class="settings-btn" onclick="forceUpdateCheck()">🔄 Vérifier les mises à jour</button>
+<button class="settings-btn" onclick="forceHardReload()" style="background:#fef3c7;border-color:#d97706;color:#92400e">
+  ⚡ Forcer la mise à jour (reset complet)
+</button>
+<p id="forceUpdateStatus" style="font-size:12px;color:var(--text-muted);margin:6px 0 0;min-height:18px">
+  Version : <strong>${APP_VERSION}</strong> · ${APP_BUILD}
+</p>
       <div class="section-title">Zone dangereuse</div>
       <button class="settings-btn danger" onclick="resetAll()">🗑️ Tout effacer</button>
 
@@ -1436,6 +1440,61 @@ async function forceUpdateCheck() {
       }
       return;
     }
+
+// ============================================================
+// FORCER LA MISE À JOUR (reset SW + caches + reload)
+// Ne touche PAS au localStorage → données préservées
+// ============================================================
+async function forceHardReload() {
+  if (!confirm(
+    '🔄 Forcer la mise à jour ?\n\n' +
+    'Cette action va :\n' +
+    '  • Désenregistrer les Service Workers\n' +
+    '  • Vider tous les caches de l\'app\n' +
+    '  • Recharger la page depuis le réseau\n\n' +
+    '✅ Tes données (journal, abonnements, référentiel) sont CONSERVÉES.\n\n' +
+    'L\'app va se recharger, patiente 2-3 secondes.'
+  )) return;
+
+  const statusEl = document.getElementById('forceUpdateStatus');
+  const setStatus = (msg) => {
+    if (statusEl) statusEl.textContent = msg;
+    console.log('[forceHardReload]', msg);
+  };
+
+  try {
+    setStatus('1/4 — Désenregistrement des Service Workers…');
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+      setStatus('  ✓ ' + regs.length + ' SW désenregistré(s)');
+    }
+
+    setStatus('2/4 — Vidage des caches…');
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+      setStatus('  ✓ ' + keys.length + ' cache(s) supprimé(s)');
+    }
+
+    setStatus('3/4 — Préparation du rechargement…');
+    await new Promise(r => setTimeout(r, 800));
+
+    setStatus('4/4 — Rechargement…');
+    // Cache-buster + force unload du SW
+    const url = new URL(location.href);
+    url.searchParams.set('_hard', Date.now());
+    // replace() évite de polluer l'historique
+    location.replace(url.toString());
+  } catch (err) {
+    console.error('[forceHardReload] erreur :', err);
+    alert('Erreur : ' + (err && err.message ? err.message : String(err)) +
+          '\n\nTentative de rechargement manuel…');
+    const url = new URL(location.href);
+    url.searchParams.set('_hard', Date.now());
+    location.replace(url.toString());
+  }
+}
 
     // SW existant → tenter une mise à jour
     await reg.update();
