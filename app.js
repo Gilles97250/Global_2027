@@ -6,7 +6,7 @@
 
 const YEAR = 2027;
 // Ajouter en haut de app.js
-const APP_VERSION = 'v10';
+const APP_VERSION = 'v11';
 const VERSION_URL = 'version.json'; // à créer : {"version": "v10"}
 
 async function checkAppVersion() {
