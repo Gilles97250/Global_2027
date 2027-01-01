@@ -6,8 +6,7 @@
 
 const YEAR = 2027;
 // Ajouter en haut de app.js
-const APP_VERSION = 'v11';
-const APP_BUILD = '2026-12-29';
+const APP_VERSION = 'v10';
 const VERSION_URL = 'version.json'; // à créer : {"version": "v10"}
 
 async function checkAppVersion() {
@@ -1324,13 +1323,13 @@ function renderSettings() {
       <button class="settings-btn" onclick="document.getElementById('importFile').click()">📥 Importer JSON</button>
       <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(event)">
       <div class="section-title">Application</div>
-<button class="settings-btn" onclick="forceUpdateCheck()">🔄 Vérifier les mises à jour</button>
-<button class="settings-btn" onclick="forceHardReload()" style="background:#fef3c7;border-color:#d97706;color:#92400e">
-  ⚡ Forcer la mise à jour (reset complet)
-</button>
-<p id="forceUpdateStatus" style="font-size:12px;color:var(--text-muted);margin:6px 0 0;min-height:18px">
-  Version : <strong>${APP_VERSION}</strong> · ${APP_BUILD}
-</p>
+      <button class="settings-btn" onclick="forceUpdateCheck()">🔄 Vérifier les mises à jour</button>
+      <button class="settings-btn" onclick="forceHardReload()" style="background:#fef3c7;border-color:#d97706;color:#92400e">
+      ⚡ Forcer la mise à jour (reset complet)
+      </button>
+      <p id="forceUpdateStatus" style="font-size:12px;color:var(--text-muted);margin:6px 0 0;min-height:18px">
+      Version : <strong>${APP_VERSION}</strong> · ${APP_BUILD}
+      </p>
       <div class="section-title">Zone dangereuse</div>
       <button class="settings-btn danger" onclick="resetAll()">🗑️ Tout effacer</button>
 
