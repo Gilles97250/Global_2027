@@ -7,34 +7,7 @@
 const YEAR = 2027;
 // Ajouter en haut de app.js
 const APP_VERSION = 'v11';
-const VERSION_URL = 'version.json'; // à créer : {"version": "v10"}
 
-async function checkAppVersion() {
-  try {
-    const resp = await fetch(VERSION_URL + '?t=' + Date.now(), { cache: 'no-cache' });
-    if (!resp.ok) return;
-    const data = await resp.json();
-    if (data.version && data.version !== APP_VERSION) {
-      console.log('[Version] Nouvelle version détectée :', data.version);
-      // Bannière ou rechargement forcé
-      const url = new URL(location.href);
-      url.searchParams.set('_t', Date.now());
-      location.replace(url.toString());
-    }
-  } catch (e) {
-    // Ignore (hors-ligne, etc.)
-  }
-}
-
-// Vérifier au démarrage, au retour au premier plan, et toutes les 5 min
-if (navigator.onLine) {
-  setTimeout(checkAppVersion, 2000);
-}
-setInterval(() => {
-  if (navigator.onLine && document.visibilityState === 'visible') {
-    checkAppVersion();
-  }
-}, 5 * 60 * 1000);
 const APP_BUILD = '2026-12-29';
 const MONTHS = ['Janvier','Février','Mars','Avril','Mai','Juin',
                 'Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
@@ -1479,19 +1452,14 @@ async function forceHardReload() {
     setStatus('3/4 — Préparation du rechargement…');
     await new Promise(r => setTimeout(r, 800));
 
-    setStatus('4/4 — Rechargement…');
-    // Cache-buster + force unload du SW
-    const url = new URL(location.href);
-    url.searchParams.set('_hard', Date.now());
-    // replace() évite de polluer l'historique
-    location.replace(url.toString());
+        setStatus('4/4 — Rechargement…');
+    // ⚠️ PAS de cache-buster — le SW est déjà désenregistré + caches vidés
+    // → un reload() simple suffit et évite la boucle
+    setTimeout(() => location.reload(), 300);
   } catch (err) {
     console.error('[forceHardReload] erreur :', err);
-    alert('Erreur : ' + (err && err.message ? err.message : String(err)) +
-          '\n\nTentative de rechargement manuel…');
-    const url = new URL(location.href);
-    url.searchParams.set('_hard', Date.now());
-    location.replace(url.toString());
+    alert('Erreur : ' + (err && err.message ? err.message : String(err)));
+    setTimeout(() => location.reload(), 300);
   }
 }
 
