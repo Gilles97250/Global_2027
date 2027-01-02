@@ -6,9 +6,9 @@
 
 const YEAR = 2027;
 // Ajouter en haut de app.js
-const APP_VERSION = 'v12';
+const APP_VERSION = 'v14';
 
-const APP_BUILD = '2026-12-30';
+const APP_BUILD = '2027-01-01';
 const MONTHS = ['Janvier','Février','Mars','Avril','Mai','Juin',
                 'Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
 const MONTH_SHORT = ['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'];
