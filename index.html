@@ -12,35 +12,37 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
   <div id="app"></div>
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"
         onerror="this.onerror=null;this.src='https://unpkg.com/xlsx-js-style@1.2.0/dist/xlsx.bundle.js'"></script>
-<script src="app.js"></script>
+<script src="app.js?v=14"></script>
   <script>
   // ============================================================
-  // Service Worker — enregistrement robuste + auto-update
+  // Service Worker — anti-boucle, iOS-safe
   // ============================================================
   (function() {
     if (!('serviceWorker' in navigator)) return;
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
 
-    // Détecte le mode standalone iOS (écran d'accueil)
-    const isStandalone = navigator.standalone === true ||
-      window.matchMedia('(display-mode: standalone)').matches;
+    const SW_VERSION = '14';
+    const RELOAD_LOCK_MS = 15000; // anti-boucle : 1 reload max / 15 s
 
-    // Version à incrémenter manuellement à chaque déploiement
-    const SW_VERSION = '12';
+    // --- Récupère la dernière version active dans le SW
+    // (si on a déjà rechargé pour cette version → on ne recharge plus)
+    const lastReloadedVersion = sessionStorage.getItem('sw_last_reloaded_version');
+    const lastReloadTime = parseInt(sessionStorage.getItem('sw_last_reload_time') || '0', 10);
 
+    // --- Enregistrement
     const doRegister = () => {
-      // Le paramètre ?v= force iOS à re-télécharger le sw.js
-      const swUrl = 'sw.js?v=' + SW_VERSION;
-      navigator.serviceWorker.register(swUrl, { updateViaCache: 'none' })
+      navigator.serviceWorker
+        .register('sw.js?v=' + SW_VERSION, { updateViaCache: 'none' })
         .then(reg => {
           console.log('[SW] enregistré, scope:', reg.scope);
 
-          // Check toutes les 5 min quand l'app est au premier plan
+          // Check toutes les 5 min quand l'app est visible
           setInterval(() => {
             if (navigator.onLine && document.visibilityState === 'visible') {
               reg.update().catch(() => {});
@@ -53,58 +55,49 @@
     if (document.readyState === 'complete') doRegister();
     else window.addEventListener('load', doRegister);
 
-    // ⭐ CRUCIAL : iOS standalone gèle la page en arrière-plan.
-    // Au retour au premier plan, on force une vérification.
+    // --- Check au retour au premier plan
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
-        navigator.serviceWorker.getRegistration().then(reg => {
-          if (reg) reg.update().catch(() => {});
-        });
+        navigator.serviceWorker.getRegistration()
+          .then(reg => reg && reg.update().catch(() => {}));
       }
     });
 
-    // Rechargement auto quand le nouveau SW prend le contrôle
-    let reloading = false;
+    // --- Reload seulement si on avait DÉJÀ un controller (pas au 1er load)
+    // ET si on n'a pas rechargé pour cette version dans cette session
+    const hadController = !!navigator.serviceWorker.controller;
+
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (reloading) return;
-      reloading = true;
+      if (!hadController) {
+        console.log('[SW] premier contrôle — pas de reload');
+        return;
+      }
+
+      const now = Date.now();
+      if (now - lastReloadTime < RELOAD_LOCK_MS) {
+        console.warn('[SW] anti-boucle activé (' + (now - lastReloadTime) + ' ms), reload ignoré');
+        return;
+      }
+
+      const targetVersion = SW_VERSION;
+      if (lastReloadedVersion === targetVersion) {
+        console.log('[SW] déjà rechargé pour v' + targetVersion + ', on reste');
+        return;
+      }
+
+      sessionStorage.setItem('sw_last_reloaded_version', targetVersion);
+      sessionStorage.setItem('sw_last_reload_time', String(now));
 
       const tryReload = () => {
-        // Si une modal est ouverte, attendre qu'elle se ferme
         if (document.querySelector('.modal-overlay.open')) {
           setTimeout(tryReload, 1500);
         } else {
-          // Utiliser un cache-buster pour forcer le rechargement sur iOS
-          const url = new URL(location.href);
-          url.searchParams.set('_t', Date.now());
-          location.replace(url.toString());
+          console.log('[SW] nouveau SW actif — reload');
+          location.reload();
         }
       };
       tryReload();
     });
-
-    // Fallback : si controllerchange ne fire pas (bug WebKit connu)
-    // on force le reload 2 secondes après la détection d'un nouveau SW
-    if (isStandalone) {
-      navigator.serviceWorker.ready.then(reg => {
-        reg.addEventListener('updatefound', () => {
-          const newWorker = reg.installing;
-          if (!newWorker) return;
-          newWorker.addEventListener('statechange', () => {
-            if (newWorker.state === 'activated') {
-              setTimeout(() => {
-                if (!reloading) {
-                  reloading = true;
-                  const url = new URL(location.href);
-                  url.searchParams.set('_t', Date.now());
-                  location.replace(url.toString());
-                }
-              }, 2000);
-            }
-          });
-        });
-      });
-    }
   })();
 </script>
 </body>
