@@ -5,7 +5,7 @@
 // skipWaiting + clients.claim → activation immédiate
 // ============================================================
 
-const CACHE = 'globale-2027-shell-v11';  // Incrémenter à chaque déploiement
+const CACHE = 'globale-2027-shell-v12';  // Incrémenter à chaque déploiement
 const CACHE_LAZY  = 'globale-2027-lazy-v1';
 
 // Shell = fichiers qui changent à chaque déploiement → network-first
